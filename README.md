@@ -6,7 +6,7 @@ Furthermore when the battery gets to 10% two beeps will sound and three beeps at
 
 ![working battery OSD](Firmware/doc/bat-osd-test.jpg)
 
-In order to have enough stack space on the fpga to run this code, the IR Remote functionality for the settings menu was removed, which I have never used so I didn't care, so be aware of that.
+In order to have enough stack space on the fpga to run this code, the IR remote key config screen in the settings menu was removed, which I have never used so I didn't care, so be aware of that. A remote with default button mappings will still work.
 
 # GCVideo #
 
