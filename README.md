@@ -1,3 +1,9 @@
+# What this fork includes #
+
+This fork adds a battery level OSD. As part of some of my Wii builds I thought it would be nice to have a built in indicator of battery level. There is a small OSD in the upper right corner that displays "BAT   XX%". To send the percentage the IR receiver pin is used. When nothing is connected to the pin, there is just nothing displayed. I have included a sample ino file that can use an arduino to send the percentage.
+
+Furthermore when the battery gets to 10% two beeps will sound and three beeps at 5%, assuming your speakers are hooked up through the hdmi port.
+
 # GCVideo #
 
 GCVideo is a small series of FPGA boards and VHDL projects
