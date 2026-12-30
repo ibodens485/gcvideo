@@ -87,7 +87,7 @@ SRCFILES_COMMON := main.c osd.c printf.c pad.c vsync.c irrx.c \
 SRCFILES_main := modeset_common.c screen_about.c screen_allmodes.c \
 	screen_idle.c screen_mainmenu.c screen_osdsettings.c screen_outputsettings.c \
 	screen_picturesettings.c screen_advanced.c screen_scanlines.c settings-main.c \
-	reblanker.c infoframe.c menu.c colormatrix.c
+	reblanker.c infoframe.c menu.c colormatrix.c battery.c
 
 SRCFILES_flasher := flasher.c settings-flasher.c crc32mpeg.c exodecr.c \
 	menu-lite.c flashviewer.c flasher-diag.c

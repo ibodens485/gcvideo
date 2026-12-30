@@ -32,6 +32,9 @@
 #include "portdefs.h"
 #include "pad.h"
 #include "irrx.h"
+#ifdef MODULE_main
+#  include "battery.h"
+#endif
 
 #define INITIAL_REPEAT_COUNT 5
 #define FAST_REPEAT_COUNT    20
@@ -77,6 +80,12 @@ static tick_t     prev_rx_tick;
 
 
 static void emit_data(uint32_t data) {
+#ifdef MODULE_main
+  /* battery frames must not be seen as remote control buttons */
+  if (battery_receive_irq(data))
+    return;
+#endif
+
   ir_rawcommand  = data;
   ir_gotcommand  = 1;
   repeat_counter = 0;

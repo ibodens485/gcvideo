@@ -32,6 +32,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
+#include "battery.h"
 #include "menu.h"
 #include "osd.h"
 #include "pad.h"
@@ -50,9 +51,12 @@ void screen_idle(void) {
   bool   resbox_active  = false;
 
   osd_clrscr();
+  battery_invalidate();
 
   while (1) {
     tick_t now = getticks();
+
+    battery_update();
 
     /* check for menu button combination on controller */
     if ((pad_buttons & (PAD_L | PAD_R | PAD_X | PAD_Y)) == (PAD_L | PAD_R | PAD_X | PAD_Y) &&
@@ -101,6 +105,7 @@ void screen_idle(void) {
     } else if (resbox_active && time_after(now, resbox_timeout)) {
       resbox_active = false;
       osd_clrscr();
+      battery_invalidate();
     }
   }
 }
