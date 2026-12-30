@@ -79,10 +79,6 @@ void screen_idle(void) {
       return;
     }
 
-    /* check for IR config button */
-    if (pad_buttons & IRBUTTON_LONG)
-      return;
-
     /* check for video mode change */
     if (pad_buttons & PAD_VIDEOCHANGE) {
       pad_clear(PAD_VIDEOCHANGE);
@@ -116,10 +112,7 @@ void run_mainloop(void) {
 
   while (1) {
     screen_idle();
-    if (pad_buttons & IRBUTTON_LONG) {
-      pad_clear(IRBUTTON_LONG);
-      screen_irconfig(true);
-    } else
-      screen_mainmenu();
+    battery_quiet();
+    screen_mainmenu();
   }
 }

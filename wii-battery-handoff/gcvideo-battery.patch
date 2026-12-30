@@ -1,0 +1,280 @@
+diff --git a/Firmware/Makefile b/Firmware/Makefile
+index da3cfc9..5cc4927 100644
+--- a/Firmware/Makefile
++++ b/Firmware/Makefile
+@@ -87,7 +87,7 @@ SRCFILES_COMMON := main.c osd.c printf.c pad.c vsync.c irrx.c \
+ SRCFILES_main := modeset_common.c screen_about.c screen_allmodes.c \
+ 	screen_idle.c screen_mainmenu.c screen_osdsettings.c screen_outputsettings.c \
+ 	screen_picturesettings.c screen_advanced.c screen_scanlines.c settings-main.c \
+-	reblanker.c infoframe.c menu.c colormatrix.c
++	reblanker.c infoframe.c menu.c colormatrix.c battery.c
+ 
+ SRCFILES_flasher := flasher.c settings-flasher.c crc32mpeg.c exodecr.c \
+ 	menu-lite.c flashviewer.c flasher-diag.c
+diff --git a/Firmware/battery.c b/Firmware/battery.c
+new file mode 100644
+index 0000000..7c7849d
+--- /dev/null
++++ b/Firmware/battery.c
+@@ -0,0 +1,148 @@
++/* GCVideo DVI Firmware
++
++   Copyright (C) 2015-2021, Ingo Korb <ingo@akana.de>
++   All rights reserved.
++
++   Redistribution and use in source and binary forms, with or without
++   modification, are permitted provided that the following conditions are met:
++
++   1. Redistributions of source code must retain the above copyright notice,
++      this list of conditions and the following disclaimer.
++   2. Redistributions in binary form must reproduce the above copyright notice,
++      this list of conditions and the following disclaimer in the documentation
++      and/or other materials provided with the distribution.
++
++   THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++   AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++   IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
++   ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
++   LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
++   CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
++   SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
++   INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
++   CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
++   ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
++   THE POSSIBILITY OF SUCH DAMAGE.
++
++   battery.c: battery level indicator, fed through the IR receiver pin
++
++   A microcontroller sends a normal NEC-format frame (32 bits, MSB first):
++
++     0xB7 0x48  STATUS  ~STATUS
++
++   STATUS bit 7   : 1 = charging
++   STATUS bits 6-0: charge in percent, 0-100
++
++   Build options (FEATURE_FLAGS):
++     BATTERY_POPUP: hide the indicator unless the battery is low, the charge
++                    state has just changed or Z + D-pad up is held
++*/
++
++#include <stdbool.h>
++#include <stdint.h>
++#include "battery.h"
++#include "osd.h"
++#include "pad.h"
++#include "vsync.h"
++
++#define BATTERY_MAGIC   0xb748
++#define BATTERY_CHARGE  0x80
++#define BATTERY_NONE    0xff       // not a valid status, 127 percent
++
++#define BATTERY_X       36
++#define BATTERY_Y       1
++#define BATTERY_LEN     8          // "BAT 100%"
++
++#define BATTERY_LOW     20         // forces the popup version to be visible
++#define BATTERY_BLINK   10         // starts to blink
++#define BATTERY_TIMEOUT (10 * HZ)  // hide if the microcontroller goes silent
++#define POPUP_TIME      (5 * HZ)
++
++static volatile uint8_t battery_status = BATTERY_NONE;
++static volatile tick_t  battery_tick;
++
++static uint8_t drawn_status = BATTERY_NONE;
++static uint8_t drawn_dim;
++
++bool battery_receive_irq(uint32_t data) {
++  if ((data >> 16) != BATTERY_MAGIC)
++    return false;
++
++  uint8_t status = data >> 8;
++  if (((status ^ data) & 0xff) == 0xff && (status & 0x7f) <= 100) {
++    battery_status = status;
++    battery_tick   = getticks();
++  }
++
++  return true;
++}
++
++void battery_invalidate(void) {
++  drawn_status = BATTERY_NONE;
++}
++
++void battery_update(void) {
++  uint8_t status  = battery_status;
++  uint8_t percent = status & 0x7f;
++  uint8_t dim     = 0;
++  tick_t  now     = getticks();
++
++  if (status != BATTERY_NONE && time_after(now, battery_tick + BATTERY_TIMEOUT)) {
++    battery_status = BATTERY_NONE;
++    status         = BATTERY_NONE;
++  }
++
++#ifdef BATTERY_POPUP
++  static uint8_t prev_charge = BATTERY_NONE;
++  static tick_t  popup_start;
++  static bool    popup;
++
++  if (status != BATTERY_NONE) {
++    if ((status & BATTERY_CHARGE) != prev_charge ||
++        (pad_buttons & PAD_ALL_GC) == (PAD_Z | PAD_UP)) {
++      prev_charge = status & BATTERY_CHARGE;
++      popup_start = now;
++      popup       = true;
++    }
++
++    if (popup && time_after(now, popup_start + POPUP_TIME))
++      popup = false;
++
++    if (!popup && ((status & BATTERY_CHARGE) || percent > BATTERY_LOW))
++      status = BATTERY_NONE;
++  }
++#endif
++
++  /* blink by switching between the bright and dim text colors */
++  if (percent <= BATTERY_BLINK && !(status & BATTERY_CHARGE))
++    dim = (now & 0x80) != 0;
++
++  if (status == drawn_status && dim == drawn_dim)
++    return;
++
++  drawn_status = status;
++  drawn_dim    = dim;
++
++  if (status == BATTERY_NONE) {
++    osd_fillbox(BATTERY_X, BATTERY_Y, BATTERY_LEN, 1, ' ');
++    return;
++  }
++
++  osd_setattr(true, dim);
++  osd_putsat(BATTERY_X, BATTERY_Y, (status & BATTERY_CHARGE) ? "CHG " : "BAT ");
++  osd_putchar(percent == 100 ? '1' : ' ');
++
++  /* no division, the soft CPU emulates it in software */
++  char tens = '0';
++  if (percent == 100)
++    percent = 0;
++  while (percent >= 10) {
++    percent -= 10;
++    tens++;
++  }
++  if (tens == '0' && (status & 0x7f) != 100)
++    tens = ' ';
++  osd_putchar(tens);
++  osd_putchar('0' + percent);
++  osd_putchar('%');
++}
+diff --git a/Firmware/battery.h b/Firmware/battery.h
+new file mode 100644
+index 0000000..9607a5a
+--- /dev/null
++++ b/Firmware/battery.h
+@@ -0,0 +1,46 @@
++/* GCVideo DVI Firmware
++
++   Copyright (C) 2015-2021, Ingo Korb <ingo@akana.de>
++   All rights reserved.
++
++   Redistribution and use in source and binary forms, with or without
++   modification, are permitted provided that the following conditions are met:
++
++   1. Redistributions of source code must retain the above copyright notice,
++      this list of conditions and the following disclaimer.
++   2. Redistributions in binary form must reproduce the above copyright notice,
++      this list of conditions and the following disclaimer in the documentation
++      and/or other materials provided with the distribution.
++
++   THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++   AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++   IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
++   ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
++   LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
++   CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
++   SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
++   INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
++   CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
++   ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
++   THE POSSIBILITY OF SUCH DAMAGE.
++
++   battery.h: battery level indicator, fed through the IR receiver pin
++
++*/
++
++#ifndef BATTERY_H
++#define BATTERY_H
++
++#include <stdbool.h>
++#include <stdint.h>
++
++/* called from the IR interrupt, returns true if data was a battery frame */
++bool battery_receive_irq(uint32_t data);
++
++/* call after anything that erased the OSD */
++void battery_invalidate(void);
++
++/* call regularly from the idle loop */
++void battery_update(void);
++
++#endif
+diff --git a/Firmware/irrx.c b/Firmware/irrx.c
+index 3f843a3..cabfc49 100644
+--- a/Firmware/irrx.c
++++ b/Firmware/irrx.c
+@@ -32,6 +32,9 @@
+ #include "portdefs.h"
+ #include "pad.h"
+ #include "irrx.h"
++#ifdef MODULE_main
++#  include "battery.h"
++#endif
+ 
+ #define INITIAL_REPEAT_COUNT 5
+ #define FAST_REPEAT_COUNT    20
+@@ -77,6 +80,12 @@ static tick_t     prev_rx_tick;
+ 
+ 
+ static void emit_data(uint32_t data) {
++#ifdef MODULE_main
++  /* battery frames must not be seen as remote control buttons */
++  if (battery_receive_irq(data))
++    return;
++#endif
++
+   ir_rawcommand  = data;
+   ir_gotcommand  = 1;
+   repeat_counter = 0;
+diff --git a/Firmware/screen_idle.c b/Firmware/screen_idle.c
+index afcdc7b..cce3f6a 100644
+--- a/Firmware/screen_idle.c
++++ b/Firmware/screen_idle.c
+@@ -32,6 +32,7 @@
+ #include <stdbool.h>
+ #include <stddef.h>
+ #include <stdio.h>
++#include "battery.h"
+ #include "menu.h"
+ #include "osd.h"
+ #include "pad.h"
+@@ -50,10 +51,13 @@ void screen_idle(void) {
+   bool   resbox_active  = false;
+ 
+   osd_clrscr();
++  battery_invalidate();
+ 
+   while (1) {
+     tick_t now = getticks();
+ 
++    battery_update();
++
+     /* check for menu button combination on controller */
+     if ((pad_buttons & (PAD_L | PAD_R | PAD_X | PAD_Y)) == (PAD_L | PAD_R | PAD_X | PAD_Y) &&
+         time_after(now, pad_last_change + HZ)) {
+@@ -101,6 +105,7 @@ void screen_idle(void) {
+     } else if (resbox_active && time_after(now, resbox_timeout)) {
+       resbox_active = false;
+       osd_clrscr();
++      battery_invalidate();
+     }
+   }
+ }

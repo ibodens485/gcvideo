@@ -84,7 +84,7 @@ typedef union {
   struct {
     __O uint32_t settings;
     __O uint32_t osd_bg;
-    __O uint32_t audio_volume;
+    __O uint32_t audio_volume; // bits 7-0: volume, bit 8: beep
     __O uint32_t yr_factor_y_bias;
     __O uint32_t yb_yg_factor;
     __O uint32_t cbb_cbg_factor;

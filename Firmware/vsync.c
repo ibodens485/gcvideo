@@ -42,8 +42,10 @@
 
 volatile tick_t tick_counter;
 
+#ifdef MODULE_flasher
 static uint32_t prev_irbutton = IRRX_BUTTON;
 static uint8_t  irbutton_count;
+#endif
 
 void vsync_handler(void) {
   /* update tick counter */
@@ -54,6 +56,9 @@ void vsync_handler(void) {
   }
 
   update_reblanker();
+
+#ifdef MODULE_flasher
+  /* the button only opens the IR config, which the main firmware doesn't have */
 
   /* read IR button */
   uint32_t cur_irbutton = IRRX->pulsedata & IRRX_BUTTON;
@@ -82,4 +87,5 @@ void vsync_handler(void) {
   }
 
   prev_irbutton = cur_irbutton;
+#endif
 }

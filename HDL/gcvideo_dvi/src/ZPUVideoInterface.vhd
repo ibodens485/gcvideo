@@ -71,6 +71,7 @@ architecture Behavioral of ZPUVideoInterface is
   signal active_line       : boolean;
   signal active_line_count : natural range 0 to 7;
   signal volume_setting    : std_logic_vector( 7 downto 0) := x"ff";
+  signal beep_setting      : std_logic := '0';
   signal vid_settings      : std_logic_vector(17 downto 0) := VidSettingsDefault;
   signal osd_bgsettings    : std_logic_vector(24 downto 0) := OSDBGSettingsDefault;
   signal color_matrix      : ColorMatrix_t;
@@ -104,6 +105,7 @@ begin
   VSettings.ColorMode          <= vid_settings(16 downto 15);
   VSettings.RebuildCSync       <= (vid_settings(17) = '1' and vid_settings(14) = '0');
   VSettings.Volume             <= unsigned(volume_setting);
+  VSettings.Beep               <= (beep_setting = '1');
   VSettings.Matrix             <= color_matrix;
   VSettings.RBSettings         <= reblanker_settings;
 
@@ -125,6 +127,7 @@ begin
         vid_settings    <= VidSettingsDefault;
         osd_bgsettings  <= OSDBGSettingsDefault;
         volume_setting  <= x"ff";
+        beep_setting    <= '0';
       end if;
 
       -- reset interrupt flag on any write
@@ -162,6 +165,7 @@ begin
           when "0000" => vid_settings   <= ZPUBusIn.mem_write(17 downto 0);
           when "0001" => osd_bgsettings <= ZPUBusIn.mem_write(24 downto 0);
           when "0010" => volume_setting <= ZPUBusIn.mem_write( 7 downto 0);
+                         beep_setting   <= ZPUBusIn.mem_write(8);
 
           when "0011" =>
             color_matrix.YBias     <= signed(ZPUBusIn.mem_write( 9 downto  0));

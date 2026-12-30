@@ -142,6 +142,7 @@ package video_defs is
     AnalogRGBOutput   : boolean;
     SyncOnGreen       : boolean;
     Volume            : unsigned(7 downto 0);
+    Beep              : boolean;
     EnableReblanking  : boolean;
     EnableResyncing   : boolean;
     RebuildCSync      : boolean;

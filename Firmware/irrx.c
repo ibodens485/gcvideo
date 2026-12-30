@@ -49,8 +49,10 @@ typedef enum {
   RX_NEC_FINAL_PULSE,
 } ir_state_t;
 
+#ifdef MODULE_flasher
 volatile ir_command_t ir_rawcommand;
 volatile uint8_t      ir_gotcommand;
+#endif
 
 ir_command_t ir_codes[NUM_IRCODES] = {
   // default: same remote as used by OSSC
@@ -84,10 +86,11 @@ static void emit_data(uint32_t data) {
   /* battery frames must not be seen as remote control buttons */
   if (battery_receive_irq(data))
     return;
-#endif
-
+#else
   ir_rawcommand  = data;
   ir_gotcommand  = 1;
+#endif
+
   repeat_counter = 0;
   prev_rx_tick   = getticks();
 

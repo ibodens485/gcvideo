@@ -56,6 +56,7 @@ entity audio_spdif is
     I2S_Data   : in  std_logic;
 
     Volume     : in  unsigned(7 downto 0);
+    Beep       : in  boolean;
 
     Audio      : out AudioData;
 
@@ -106,6 +107,13 @@ architecture Behavioral of audio_spdif is
 
   -- volume setting
   signal volume_adjusted     : signed(9 downto 0);
+
+  -- low battery beep: while enabled, a square wave replaces the audio.
+  -- The two levels are constants, so this mostly uses the set/reset inputs
+  -- of the sample registers instead of a LUT per bit for an adder.
+  constant BEEP_HIGH: signed(15 downto 0) := x"1000";
+  constant BEEP_LOW : signed(15 downto 0) := x"f000";
+  signal beep_count : unsigned(4 downto 0) := (others => '0'); -- 48kHz/32 = 1.5kHz
 
   function scale_audio(val: signed(15 downto 0); factor: signed(9 downto 0))
     return signed is
@@ -226,7 +234,15 @@ begin
       volume_adjusted <= signed(vol) + 1;
 
       if enable_l then
-        if Volume = x"00" then
+        beep_count <= beep_count + 1;
+      end if;
+
+      if enable_l then
+        if Beep and beep_count(4) = '0' then
+          audio_left <= BEEP_HIGH;
+        elsif Beep then
+          audio_left <= BEEP_LOW;
+        elsif Volume = x"00" then
           audio_left <= (others => '0');
         else
           audio_left <= scale_audio(audio_left_unscaled, volume_adjusted);
@@ -234,7 +250,11 @@ begin
       end if;
 
       if enable_r then
-        if Volume = x"00" then
+        if Beep and beep_count(4) = '0' then
+          audio_right <= BEEP_HIGH;
+        elsif Beep then
+          audio_right <= BEEP_LOW;
+        elsif Volume = x"00" then
           audio_right <= (others => '0');
         else
           audio_right <= scale_audio(audio_right_unscaled, volume_adjusted);
