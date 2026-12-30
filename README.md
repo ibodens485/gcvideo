@@ -4,6 +4,10 @@ This fork adds a battery level OSD. As part of some of my Wii builds I thought i
 
 Furthermore when the battery gets to 10% two beeps will sound and three beeps at 5%, assuming your speakers are hooked up through the hdmi port.
 
+![working battery OSD](Firmware/doc/bat-osd-test.jpg)
+
+In order to have enough stack space on the fpga to run this code, the IR Remote functionality for the settings menu was removed, which I have never used so I didn't care, so be aware of that.
+
 # GCVideo #
 
 GCVideo is a small series of FPGA boards and VHDL projects
